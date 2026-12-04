@@ -11,9 +11,8 @@
 Jar 内包含六个桌面目标 + Android aarch64 的 ImGui native 库。
 FFmpeg 与 zstd 部分仍保持纯 Java。
 
-> 旧的纯 Java ImGui 引擎（约 37,700 行）已归档到 `legacy/pure-java-imgui/`，
-> 不参与构建，仅用于对照。当前实现完全由重建的上游 C++ 提供。
-> 原生重建与交叉编译细节见 [`native/README.md`](native/README.md)。
+> 旧的手写 Java ImGui 引擎已删除。当前实现完全由重建的上游 C++ 提供。
+> 原生重建与交叉编译细节见 [`imgui/README.md`](imgui/README.md)。
 
 ---
 
@@ -65,60 +64,64 @@ Java 侧只剩：
 - FFmpeg / 音频 / zstd 的纯 Java 实现。
 
 `imgui.moulberry90` 是 Flashback 对上游 `imgui` 包的重定位版本。
-`native/generate.sh` 会把 JNI 符号、`FindClass` 名和类型描述符同步重定位，
+`imgui/generate.sh` 会把 JNI 符号、`FindClass` 名和类型描述符同步重定位，
 否则带 ImGui 参数的方法会在运行时报 `UnsatisfiedLinkError`。
 
 ---
 
 ## 3. 构建
 
+项目分为两个 Gradle 模块：
+
+- `imgui/`：只负责交叉编译 Dear ImGui JNI native 库，不包含 Minecraft/Fabric 代码。
+- `render/`：Fabric 模组本体（Mixin、shader/字体兼容、纯 Java 导出与 zstd），构建时自动把
+  `imgui` 的产物打进模组 jar。
+
 要求：
 
 - JDK 25（Gradle 构建）
 - Gradle wrapper（仓库自带）
-- 本地已有 Flashback 源码和 Axiom jar（编译期引用）：
-  - `../Flashback/build/classes/java/main`
-  - `Axiom-6.1.5-for-MC26.3.jar`
 - 构建 native 库时：
   - **Zig 0.14+**（桌面交叉编译，包含 macOS/Windows 目标）
   - **Android NDK r26+**（Android aarch64）
 
+不需要本地 Axiom / Flashback jar 或源码；它们是运行时可选依赖，编译期通过 Mixin
+字符串目标与少量 compile-only stub 完成。
+
 ```bash
 # 1. Android NDK（一次性，约 15 秒 / 664 MB，自动校验 SHA1）
-./native/install-ndk.sh
+./imgui/install-ndk.sh
 
 # 2. 桌面 / Android native
-./native/build.sh                         # 所有已安装工具链的目标
-./native/build.sh linux-x86_64 windows-aarch64
-./native/build.sh android-aarch64         # 自动发现 ~/Android/Sdk/ndk/*
+./gradlew buildNatives                     # 所有已安装工具链的目标
+./imgui/build.sh linux-x86_64 windows-aarch64
+./imgui/build.sh android-aarch64           # 自动发现 ~/Android/Sdk/ndk/*
 
 # 3. mod jar
-cd ~/IdeaProjects/Flashback && ./gradlew compileJava
-cd ~/IdeaProjects/compatible-imgui && ./gradlew build
-# 产物：build/libs/compatible-imgui-0.1.0.jar
+./gradlew build
+# 产物：render/build/libs/compatible-imgui-0.1.0.jar
 ```
 
-`native/build.sh` 把文件写到 `build/native/resources/compatibleimgui/native/...`，
-`build.gradle` 会把它作为额外的资源根打进 jar。没有本地 native 构建时 Gradle
-仍可打包，但对应平台会回退到 binding 自带的原生库（Android 等不受支持的目标
-必须先运行 `native/build.sh`）。
+`imgui/build.sh` 把文件写到 `imgui/build/native/resources/compatibleimgui/native/...`；
+`render` 的 `processResources` 会自动把它打进模组 jar。`imgui` 模块也会生成仅包含
+native 的 `imgui/build/libs/compatible-imgui-natives-0.1.0.jar`。
 
 ### 升级上游版本
 
 ```bash
-# 修改 native/upstream.lock.json 里的 tag/commit 后：
-./native/generate.sh
+# 修改 imgui/upstream.lock.json 里的 tag/commit 后：
+./imgui/generate.sh
 ```
 
 脚本会下载对应的 `imgui-java`、`imgui`、`ImGuiColorTextEdit` 源码，运行上游
-JNI 生成器，裁剪未使用的扩展，并把结果写入 `native/generated/{90,92}`。
+JNI 生成器，裁剪未使用的扩展，并把结果写入 `imgui/generated/{90,92}`。
 生成结果已提交，普通构建不需要网络和 JDK 17。
 
 ---
 
 ## 4. 运行与开关
 
-ImGui 始终使用重建的上游 native；`native/build.sh` 会按 OS/arch 选择目录。
+ImGui 始终使用重建的上游 native；`imgui/build.sh` 会按 OS/arch 选择目录。
 
 ```bash
 ./gradlew runClient
@@ -149,7 +152,7 @@ tools/screenshot.sh run/screenshot-active.png 60
 
 最新验证截图：`run/screenshot-compatible-imgui.png`（Axiom 编辑器，使用重建的
 `libimgui-moulberry92-java64.so`：docked 布局、tab、图标、字体、滚动条、状态栏全部由上游
-ImGui 渲染）。归档的纯 Java 版本截图：`run/screenshot-ui16.png`。
+ImGui 渲染）。
 Flashback dock 布局在同一批运行日志中验证：
 `Main 0,24 1668x730`、`Timeline 0,756 1920x250`、`Visuals 1670,24 250x730`。
 
@@ -162,7 +165,7 @@ Mixin 插件会检测对应模组是否存在，不存在时不会应用相应�
 
 - `reference/imgui-java`（tag `v1.92-moulberry.2`，Dear ImGui `b1bcb12` / 1.92.7）
 - Flashback 的 binding 版本 `1.90.0`，对应上游 tag `v1.90.0` / `c8055286`
-- 两个版本的上游源码都由 `native/upstream.lock.json` 固定
+- 两个版本的上游源码都由 `imgui/upstream.lock.json` 固定
 
 ABI 校验：
 
@@ -207,7 +210,7 @@ ABI 校验：
 1. **未编译的 ImGui 扩展**
    - ImPlot / ImNodes / ImGuizmo / ImGuiFileDialog / imgui-knobs / node-editor 不进入重建库。
    - 当前 Axiom 6.1.5 / Flashback 0.43.6 不调用它们；如果未来调用，需要把对应 submodule
-     加回 `native/generate.sh` 并重新生成。
+     加回 `imgui/generate.sh` 并重新生成。
 2. **FreeType**
    - 没有链接 FreeType，使用 Dear ImGui 内置 `stb_truetype`。
    - 当前调用集合中没有 `ImGuiFreeType`；如果需要，可在 cross build 中加入 FreeType。
@@ -218,10 +221,6 @@ ABI 校验：
    - Windows / macOS 产物已完成二进制格式与 JNI 导出校验，但尚未在对应系统上做实机 UI 验证。
    - Android 产物已完成二进制校验，尚未真机运行；binding 仍会把 `.so` 解压到临时目录再
      `System.load`，启动器需要允许从该路径加载 native。
-4. **旧 Java 引擎已归档**
-   - `legacy/pure-java-imgui/` 保留旧的 `com.compatibleimgui.imgui.*`、`imgui90/92`
-     mixins、`generate_imgui_mixins.py` 和 porting 文档。
-   - 它不参与 Gradle 构建，只用于行为对照。
 
 ---
 
@@ -239,22 +238,25 @@ ABI 校验：
 ## 8. 目录
 
 ```
-src/main/java/com/compatibleimgui/
-  CompatibleImGuiMod.java                 入口/开关
-  Platform.java                    平台检测
-  bridge/NativeLibraries.java      native 资源定位
-  mixin/nativebridge/              binding 加载重定向（90/92）
-  export/                          纯 Java 视频/PNG
-  audio/PureAudio.java             WAV/OGG/MP3
-  zstd/PureZstd.java               zstd
-native/
-  README.md                        交叉编译说明
-  upstream.lock.json               上游 tag/commit
-  generate.sh                      重新生成 JNI 源码
-  build.sh                         交叉编译目标库
-  generated/90/                    已提交的 1.90 JNI + ImGui + TextEditor
-  generated/92/                    已提交的 1.92 JNI + ImGui + TextEditor
-legacy/pure-java-imgui/            归档的旧 Java 引擎与 porting 文档
+render/src/main/java/com/compatibleimgui/
+  CompatibleImGuiMod.java           入口/开关
+  Platform.java                     平台检测
+  bridge/NativeLibraries.java       native 资源定位
+  mixin/nativebridge/               binding 加载重定向（90/92）
+  mixin/minecraft/                  atlas / shader 兼容
+  mixin/flashback/                  Flashback 导出与字体兼容
+  mixin/axiom/                      Axiom 兼容
+  export/                           纯 Java 视频/PNG
+  audio/PureAudio.java              WAV/OGG/MP3
+  zstd/PureZstd.java                zstd
+render/src/stubs/java/              可选第三方 API 的 compile-only stub
+imgui/
+  README.md                         交叉编译说明
+  upstream.lock.json                上游 tag/commit
+  generate.sh                       重新生成 JNI 源码
+  build.sh                          交叉编译目标库
+  generated/90/                     已提交的 1.90 JNI + ImGui + TextEditor
+  generated/92/                     已提交的 1.92 JNI + ImGui + TextEditor
 ```
 
 ---

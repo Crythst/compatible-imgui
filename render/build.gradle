@@ -1,0 +1,73 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.15.5'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Optional third-party APIs used only in @Overwrite descriptors. These stubs are
+// compile-time only and never packaged; the real classes come from Axiom at runtime.
+sourceSets {
+    stubs
+    main {
+        compileClasspath += sourceSets.stubs.output
+    }
+}
+
+loom {
+    runs {
+        client {
+            runDir = '../run'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Pure Java codecs / compression. These are nested into the mod jar.
+    include(implementation("io.airlift:aircompressor:0.27"))
+    include(implementation("org.jcodec:jcodec:0.2.5"))
+    include(implementation("org.jcraft:jorbis:0.0.17"))
+    include(implementation("com.googlecode.soundlibs:jlayer:1.0.1.4"))
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+
+    // Native libraries are produced by the standalone imgui module.
+    dependsOn(project(':imgui').tasks.named('buildNatives'))
+    from(project(':imgui').layout.buildDirectory.dir('native/resources'))
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = "UTF-8"
+}
+
+java {
+    withSourcesJar()
+    toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+    from(rootProject.file("LICENSE")) {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}

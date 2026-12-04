@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "native/**"
-      - "src/main/java/com/compatibleimgui/bridge/**"
-      - "src/main/java/com/compatibleimgui/mixin/nativebridge/**"
+      - "imgui/**"
+      - "render/src/main/java/com/compatibleimgui/bridge/**"
+      - "render/src/main/java/com/compatibleimgui/mixin/nativebridge/**"
       - ".github/workflows/natives.yml"
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
 
       - name: Build desktop targets
         run: |
-          ./native/build.sh \
+          ./imgui/build.sh \
             linux-x86_64 linux-aarch64 \
             windows-x86_64 windows-aarch64 \
             macos-x86_64 macos-aarch64
@@ -36,7 +36,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: natives-desktop
-          path: build/native/resources/compatibleimgui/native/**
+          path: imgui/build/native/resources/compatibleimgui/native/**
           if-no-files-found: error
 
   android:
@@ -50,13 +50,13 @@ jobs:
           packages: "ndk;27.2.12479018"
 
       - name: Build Android aarch64
-        run: ./native/build.sh android-aarch64
+        run: ./imgui/build.sh android-aarch64
 
       - name: Upload Android native
         uses: actions/upload-artifact@v4
         with:
           name: natives-android
-          path: build/native/resources/compatibleimgui/native/android-aarch64/**
+          path: imgui/build/native/resources/compatibleimgui/native/android-aarch64/**
           if-no-files-found: error
 
   macos-fallback:
@@ -73,8 +73,8 @@ jobs:
             "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz"
           tar -xf /tmp/zig.tar.xz -C /opt
           echo "/opt/zig-aarch64-macos-0.17.1" >> "$GITHUB_PATH"
-      - run: ./native/build.sh macos-x86_64 macos-aarch64
+      - run: ./imgui/build.sh macos-x86_64 macos-aarch64
       - uses: actions/upload-artifact@v4
         with:
           name: natives-macos
-          path: build/native/resources/compatibleimgui/native/macos-*/**
+          path: imgui/build/native/resources/compatibleimgui/native/macos-*/**

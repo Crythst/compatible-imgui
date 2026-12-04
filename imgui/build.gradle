@@ -1,0 +1,32 @@
+plugins {
+    id 'base'
+}
+
+description = 'Cross-compiled Dear ImGui JNI native libraries'
+
+tasks.register('buildNatives', Exec) {
+    group = 'build'
+    description = 'Cross-build the Dear ImGui JNI libraries for every installed toolchain'
+    workingDir projectDir
+    commandLine 'bash', 'build.sh'
+    if (project.hasProperty('compatibleimgui.strictNatives')) {
+        environment 'STRICT', '1'
+    }
+    inputs.files('build.sh', 'generate.sh', 'upstream.lock.json')
+    inputs.dir('compat')
+    inputs.dir('generated')
+    outputs.dir(layout.buildDirectory.dir('native/resources'))
+}
+
+tasks.register('nativesJar', Jar) {
+    group = 'build'
+    description = 'Package the cross-compiled native libraries'
+    dependsOn 'buildNatives'
+    archiveBaseName = 'compatible-imgui-natives'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from(layout.buildDirectory.dir('native/resources'))
+}
+
+tasks.named('assemble') {
+    dependsOn 'buildNatives', 'nativesJar'
+}

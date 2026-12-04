@@ -7,3 +7,6 @@ pluginManagement {
 }
 
 rootProject.name = 'compatible-imgui'
+
+include 'imgui'
+include 'render'
