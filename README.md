@@ -59,8 +59,9 @@ ImDrawData → Flashback/Axiom 原有 GPU 渲染器
 
 Java 侧只剩：
 
-- 平台目录选择（`com.compatibleimgui.bridge.NativeLibraries`，约 100 行）；
-- 两个 `@Redirect` mixin；
+- 平台目录选择（`com.compatibleimgui.bridge.NativeLibraries`）；
+- binding 加载重定向（90/92）；
+- atlas / shader / 字体兼容 mixin；
 - FFmpeg / 音频 / zstd 的纯 Java 实现。
 
 `imgui.moulberry90` 是 Flashback 对上游 `imgui` 包的重定位版本。
@@ -230,7 +231,7 @@ ABI 校验：
   同一套 adapter，而且永远追不上上游 5 万行 C++ 的语义。
 - 直接重编上游 C++ 是唯一能保证 docking、表格、字体、输入、DrawData 逐像素一致的方案。
 - “不用 Java”只能做到 **引擎不用 Java**；最外层仍必须是 JVM 类，因为调用方是 JVM。
-  现在这层被压缩到两个 mixin + 一个平台选择类。
+  现在这层被压缩到少量兼容 mixin + 一个平台选择类。
 - Zig 让 Linux 主机可以一次性交叉编译 Windows/macOS/Linux 的桌面库；Android 用 NDK。
 
 ---

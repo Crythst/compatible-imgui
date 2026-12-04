@@ -13,7 +13,7 @@ Axiom / Flashback binding classes (unchanged)
   mixin.nativebridge picks the matching OS/arch build
 ```
 
-The Java side is now only a resource redirect (about 100 lines). All layout,
+The Java side is now only a small resource redirect plus compatibility mixins. All layout,
 widget, font, docking, table and drawing behaviour comes from upstream
 `imgui.cpp`, so it is pixel-compatible by construction.
 
