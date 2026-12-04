@@ -1,180 +1,104 @@
-# Native ImGui backend
+# imgui
 
-This directory replaces the hand-written pure-Java ImGui engine with the real
-upstream C++ implementation.
+Cross-compiles the Dear ImGui JNI native libraries used by **Flashback** and **Axiom** for Minecraft 26.3.
 
-```
-Axiom / Flashback binding classes (unchanged)
-             │  JNI
-             ▼
-  libimgui-moulberry92-java64.so   ← upstream Dear ImGui 1.92.7 + TextEditor
-  libimgui-moulberry90-java64.so   ← upstream Dear ImGui 1.90 + TextEditor
-             │
-  mixin.nativebridge picks the matching OS/arch build
-```
-
-The Java side is now only a small resource redirect plus compatibility mixins. All layout,
-widget, font, docking, table and drawing behaviour comes from upstream
-`imgui.cpp`, so it is pixel-compatible by construction.
-
-## Why this replaces the Java port
-
-The previous hand-written Java engine has been removed. A native rebuild reuses
-the exact source version that Axiom and Flashback were compiled against:
-
-| Consumer | Binding | Dear ImGui | Upstream tag |
+| Consumer | Binding package | Dear ImGui | Upstream tag |
 |---|---|---|---|
 | Flashback 0.43.6 | `imgui.moulberry90` | 1.90 | `v1.90.0` (`c8055286`) |
 | Axiom 6.1.5 | `imgui.moulberry92` | 1.92.7 | `v1.92-moulberry.2` (`4a281343`) |
 
-Both pin the same submodule versions (see `upstream.lock.json`).
-
-One important difference: upstream 1.90 still uses the `imgui` package, while
-Flashback ships it relocated to `imgui.moulberry90`. `generate.sh` therefore
-relocates the JNI symbols, `FindClass` names and JNI type descriptors for the
-90 build (`Limgui_` → `Limgui_moulberry90_`, `Limgui/` → `Limgui/moulberry90/`,
-`Java_imgui_` → `Java_imgui_moulberry90_`). Without this, the library loads but
-every method with an ImGui-typed parameter is reported as missing.
+The two builds pin their upstream submodules through `upstream.lock.json`.
 
 ## Layout
 
 ```
 imgui/
-  upstream.lock.json     pinned tags/commits
-  generate.sh            regenerate imgui/generated from upstream (rarely)
-  build.sh               cross-compile all targets
-  compat/win32/jni_md.h  target JNI definitions (no Windows/macOS JDK needed)
+  upstream.lock.json       pinned upstream tags/commits
+  generate.sh              regenerate generated/{90,92}
+  build.sh                 cross-compile all targets
+  install-ndk.sh           install the Android NDK
+  compat/win32/jni_md.h    target JNI definitions
   compat/darwin/jni_md.h
-  generated/90/          committed JNI wrappers + ImGui/TextEditor sources
+  generated/90/            committed JNI wrappers + ImGui + TextEditor
   generated/92/
 ```
 
-Only these extensions are compiled:
+Only these components are compiled:
 
-- Dear ImGui core (`imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp`,
-  `imgui_widgets.cpp`)
-- `ImGuiColorTextEdit` (used by Axiom)
+- Dear ImGui core (`imgui.cpp`, `imgui_draw.cpp`, `imgui_tables.cpp`, `imgui_widgets.cpp`)
+- `ImGuiColorTextEdit`
 - the Moulberry JNI glue
 
-ImPlot, ImNodes, ImGuizmo, FileDialog, Knobs, node-editor and the LWJGL3 GLFW
-backend are **not** compiled. The observed Axiom/Flashback call set
-(`run/calls.txt`) does not use them. If a future version starts using one,
-remove the corresponding exclusion in `generate.sh` and add its submodule
-source to `generated/`.
+ImPlot, ImNodes, ImGuizmo, FileDialog, Knobs, node-editor and the LWJGL3 GLFW backend are not included. If a future Axiom or Flashback release starts using one of them, add the corresponding submodule source in `generate.sh` and regenerate.
 
-FreeType is not linked; Dear ImGui uses its built-in `stb_truetype` loader.
-The observed call set has no `ImGuiFreeType` calls.
+FreeType is not linked; Dear ImGui uses its bundled `stb_truetype` rasterizer.
 
 ## Requirements
 
-- **Zig 0.14+** for desktop cross builds. Zig bundles libc/libc++ and macOS
-  system stubs, so one Linux host can produce Windows, Linux and macOS
-  binaries. No macOS SDK or MSVC is required.
-- **Android NDK** (r26+) for `android-aarch64`.
-- JDK only for `generate.sh` (not for `build.sh`).
+- **Zig 0.14+** for desktop cross builds. Zig supplies libc/libc++ and macOS system stubs, so one Linux host can produce Linux, Windows and macOS binaries.
+- **Android NDK r26+** for `android-aarch64`.
+- A JDK is needed only for `generate.sh`; `build.sh` uses the JNI headers from the local JDK.
 
-If Zig is not installed, `build.sh` still builds Linux x86_64 with the host
-`clang++`/`g++`, but that binary inherits the host glibc. Do not ship that as a
-release artifact; install Zig for a 2.17 baseline.
+An extracted Zig package under `tools/zigpkg/usr/bin/zig` is detected automatically and its LLVM libraries are added to `LD_LIBRARY_PATH`.
 
-The local development machine also accepts an extracted Arch package under
-`tools/zigpkg/usr/bin/zig` (gitignored); `build.sh` detects it and sets
-`LD_LIBRARY_PATH` automatically. This is not part of the repository.
-
-### Fast Android NDK install (Linux)
-
-The official Google zip was the fastest source here (~47 MB/s, 15 s for
-664 MB); Tencent's Android SDK mirror is the fallback. The helper performs the
-whole install without root and verifies the SHA1:
+### Android NDK install
 
 ```bash
 ./imgui/install-ndk.sh
 ./imgui/build.sh android-aarch64
 ```
 
-It installs NDK r27c (`27.2.12479018`) into
-`${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/27.2.12479018`; `build.sh` searches
-`~/Android/Sdk/ndk/*` automatically. If you install elsewhere, export
-`ANDROID_NDK_HOME=/path/to/ndk`.
-
-Manual equivalent:
+The helper installs NDK r27c (`27.2.12479018`) into `${ANDROID_HOME:-$HOME/Android/Sdk}/ndk/27.2.12479018`. To use a different location:
 
 ```bash
-curl -L --retry 5 -o /tmp/ndk.zip \
-  https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
-mkdir -p ~/Android/Sdk/ndk/27.2.12479018
-bsdtar -xf /tmp/ndk.zip -C ~/Android/Sdk/ndk/27.2.12479018 --strip-components=1
+ANDROID_NDK_HOME=/path/to/ndk ./imgui/build.sh android-aarch64
 ```
 
-Android's `jni.h` only defines `JNI_VERSION_1_6` (the 1.8 constant is a
-desktop-JDK addition). `jni_jvm.cpp` is pinned to 1.6 in `generate.sh`; this is
-ABI-compatible with desktop JVMs and the Android runtime.
+## Build
 
 ```bash
-# Example: put Zig anywhere and point at it
-ZIG=/opt/zig/zig ./imgui/build.sh linux-x86_64 linux-aarch64 \
-    windows-x86_64 windows-aarch64 macos-x86_64 macos-aarch64
-ANDROID_NDK_HOME=/opt/android-ndk ./imgui/build.sh android-aarch64
+./imgui/build.sh                 # all targets with an installed toolchain
+./imgui/build.sh linux-x86_64 windows-aarch64
+./imgui/build.sh android-aarch64
+
+# or through Gradle from the repository root:
+./gradlew buildNatives
 ```
 
-Targets (all six desktop targets were cross-built from Linux x86_64 with
-Zig 0.17.1; the artifacts were checked as ELF/PE/Mach-O and their JNI export
-counts match the original libraries):
+Output:
 
-| Target | Compiler | Verified locally |
-|---|---|---|
-| `linux-x86_64` | `zig c++ -target x86_64-linux-gnu.2.17` | yes (glibc 2.17, no libstdc++ dep) |
-| `linux-aarch64` | `zig c++ -target aarch64-linux-gnu.2.17` | yes (ELF aarch64) |
-| `windows-x86_64` | `zig c++ -target x86_64-windows-gnu` | yes (PE32+ x86-64, 2248 exports) |
-| `windows-aarch64` | `zig c++ -target aarch64-windows-gnu` | yes (PE32+ ARM64) |
-| `macos-x86_64` | `zig c++ -target x86_64-macos.10.15` | yes (Mach-O x86_64, libSystem only) |
-| `macos-aarch64` | `zig c++ -target aarch64-macos.11.0` | yes (Mach-O arm64) |
-| `android-aarch64` | NDK r27c `aarch64-linux-android24-clang++` | yes (ELF Android 24, 2070/2248 exports; device run pending) |
+```
+imgui/build/native/resources/compatibleimgui/native/<platform>/<library>
+imgui/build/libs/compatible-imgui-natives-<version>.jar
+```
 
-`-s` is passed to the linker, so debug sections and Zig's Windows `.pdb`/`.lib`
-side artifacts are not shipped.
+Targets:
 
-## Build and package
+| Target | Compiler |
+|---|---|
+| `linux-x86_64` | `zig c++ -target x86_64-linux-gnu.2.17` |
+| `linux-aarch64` | `zig c++ -target aarch64-linux-gnu.2.17` |
+| `windows-x86_64` | `zig c++ -target x86_64-windows-gnu` |
+| `windows-aarch64` | `zig c++ -target aarch64-windows-gnu` |
+| `macos-x86_64` | `zig c++ -target x86_64-macos.10.15` |
+| `macos-aarch64` | `zig c++ -target aarch64-macos.11.0` |
+| `android-aarch64` | NDK `aarch64-linux-android24-clang++` |
+
+`-s` is passed to the linker; debug sections and Zig's Windows `.pdb` / `.lib` side artifacts are not shipped.
+
+## Regenerating JNI sources
 
 ```bash
-./imgui/build.sh                 # writes imgui/build/native/resources/...
-./gradlew buildNatives           # Gradle-driven cross build
-./gradlew build                  # build natives + render mod jar
-```
-
-`render/build.gradle` embeds `imgui/build/native/resources` into the mod jar.
-The resulting jar contains:
-
-```
-compatibleimgui/native/linux-x86_64/libimgui-moulberry92-java64.so
-compatibleimgui/native/windows-aarch64/imgui-moulberry90-java64.dll
-...
-```
-
-`com.compatibleimgui.bridge.NativeLibraries` maps the running OS/arch to that
-directory. The two `nativebridge` mixins redirect the binding's
-`getResourceAsStream` call only for `imgui-moulberry90/92-java64`; everything
-else falls through to the original loader. If no build exists for the current
-platform, the binding's original native library is used.
-
-## Regenerating after an upstream bump
-
-```bash
-# Update imgui/upstream.lock.json first, then:
+# Update upstream.lock.json first, then:
 ./imgui/generate.sh
 ```
 
-This downloads both tags and their `imgui` / `ImGuiColorTextEdit` submodules,
-runs the upstream Gradle JNI generator, prunes unused extensions and writes
-`imgui/generated/{90,92}`. Review the diff before building; the generated
-wrappers are derived from the binding's native method list.
+The script downloads the pinned `imgui-java`, `imgui` and `ImGuiColorTextEdit` sources, runs the upstream JNI generator, prunes unused extensions and writes `generated/{90,92}`. The generated tree is committed, so normal builds do not need network access.
 
 ## Licensing
 
-The generated tree keeps the upstream licenses in `generated/*/LICENSES/`:
+The generated tree keeps upstream licenses in `generated/*/LICENSES/`:
 
 - Dear ImGui — MIT
 - imgui-java / Moulberry fork — MIT
 - ImGuiColorTextEdit — MIT
-
-Rebuilt binaries are distributed under the same licenses as the sources.
