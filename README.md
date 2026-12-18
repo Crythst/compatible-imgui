@@ -1,6 +1,6 @@
 # Compatible ImGui（compatible-imgui）
 
-面向 **Minecraft 26.3 / Fabric** 的兼容层，为 **Flashback** 与 **Axiom** 提供跨平台重建的 Dear ImGui native 库，并用纯 Java 实现替代 FFmpeg / zstd 依赖。
+面向 **Minecraft 26.4.1 / Fabric** 的兼容层，为 **Flashback** 与 **Axiom** 提供跨平台重建的 Dear ImGui native 库，并用纯 Java 实现替代 FFmpeg / zstd 依赖。
 
 ## 功能
 
@@ -61,7 +61,7 @@ render/build/libs/compatible-imgui-<version>.jar
 ## 环境要求
 
 - JDK 25
-- Minecraft 26.3 + Fabric Loader 0.19+
+- Minecraft 26.4.1 + Fabric Loader 0.20+
 - 构建 native 库：
   - Zig 0.14+（桌面交叉编译，包含 macOS / Windows 目标）
   - Android NDK r26+（Android aarch64）
@@ -107,7 +107,7 @@ render/build/libs/compatible-imgui-<version>.jar
 
 ## 安装
 
-1. 安装 Fabric Loader、Fabric API 与 Minecraft 26.3。
+1. 安装 Fabric Loader、Fabric API 与 Minecraft 26.4.1。
 2. 将 `compatible-imgui-<version>.jar` 放入 `mods/`。
 3. 按需安装 Flashback / Axiom。
 

@@ -24,13 +24,13 @@ public abstract class MixinZstdDictDecompress implements DictionaryData {
     }
 
     @Overwrite(remap = false)
-    private void init(byte[] dict, int offset, int length) {
+    private void init(byte[] dict, int offset, int length, int contentType) {
         this.compatibleimgui$dictionary = Arrays.copyOfRange(dict, offset, offset + length);
         this.nativePtr = 1L;
     }
 
     @Overwrite(remap = false)
-    private void initDirect(ByteBuffer dict, int offset, int length, int byReference) {
+    private void initDirect(ByteBuffer dict, int offset, int length, int contentType, int byReference) {
         ByteBuffer copy = dict.duplicate();
         copy.position(offset);
         copy.limit(offset + length);

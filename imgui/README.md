@@ -1,6 +1,6 @@
 # imgui
 
-Cross-compiles the Dear ImGui JNI native libraries used by **Flashback** and **Axiom** for Minecraft 26.3.
+Cross-compiles the Dear ImGui JNI native libraries used by **Flashback** and **Axiom** for Minecraft 26.4.1.
 
 | Consumer | Binding package | Dear ImGui | Upstream tag |
 |---|---|---|---|

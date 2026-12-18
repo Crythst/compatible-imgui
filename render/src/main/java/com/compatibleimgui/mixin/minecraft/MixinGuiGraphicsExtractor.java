@@ -33,11 +33,11 @@ public abstract class MixinGuiGraphicsExtractor {
 
     @Inject(
         method = {
-            // blitSprite(RenderPipeline, Identifier, int x, int y, int width, int height, int color)
-            "blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",
-            // blitSprite(RenderPipeline, Identifier, int x, int y, int width, int height,
+            // blitSprite(GuiPipeline, Identifier, int x, int y, int width, int height, int color)
+            "blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIII)V",
+            // blitSprite(GuiPipeline, Identifier, int x, int y, int width, int height,
             //            int u, int v, int uWidth, int vHeight, int textureWidth, int textureHeight)
-            "blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIIII)V"
+            "blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIIIIIIIII)V"
         },
         at = @At("HEAD"),
         cancellable = true

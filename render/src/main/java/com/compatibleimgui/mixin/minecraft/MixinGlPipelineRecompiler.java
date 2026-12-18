@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Makes Minecraft's OpenGL shader recompiler emit GLSL ES on Android.
  *
- * <p>Minecraft 26.3 uses SPIRV-Cross to turn its pipeline SPIR-V back into
+ * <p>Minecraft 26.4.1 uses SPIRV-Cross to turn its pipeline SPIR-V back into
  * GLSL. The vanilla options always ask for desktop GLSL 330. Android contexts
  * only provide GLSL ES (MobileGlues / ANGLE), which rejects desktop constructs
  * and, on MobileGlues' ESSL fallback path, mangles identifiers containing the
