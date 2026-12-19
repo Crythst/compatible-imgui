@@ -10,6 +10,8 @@ import org.lwjgl.opengl.GL20;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Shader-source compatibility patches for the MobileGlues/ANGLE GLES stack.
@@ -18,11 +20,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@code uniform} without checking token boundaries. SPIRV-Cross-generated
  * identifiers such as {@code _uniform_instance_00_00} therefore get rewritten
  * into invalid declarations, producing {@code '_uniform' : undeclared identifier}
- * and {@code '_instance_00_00' : syntax error}. Prefixing alone is not enough:
- * the generated names must not contain the word {@code uniform} at all.</p>
+ * and {@code '_instance_00_00' : syntax error}. On the direct GLSL ES path this
+ * converter is not used, so identifiers are only rewritten when the fallback
+ * path is actually required.</p>
  *
- * <p>The large OIT include is kept as a complete file under
- * {@code compatibleimgui/shaders/} so it can be diffed against vanilla.</p>
+ * <p>The OIT transmittance includes live as complete files under
+ * {@code compatibleimgui/shaders/} for Minecraft 26.3 and 26.4+ because the
+ * shader signature and output layout changed between those releases.</p>
  */
 public final class ShaderPatches {
 
@@ -31,11 +35,78 @@ public final class ShaderPatches {
             && (Platform.isAndroid()
                 || Boolean.getBoolean("compatibleimgui.debug.shaderPatch"));
 
+    private static final int UNKNOWN_ES_VERSION = Integer.MIN_VALUE;
+    private static final Pattern GLSL_VERSION = Pattern.compile("(\\d+)\\.(\\d+)");
+
+    private static final AtomicBoolean glInfoCaptured = new AtomicBoolean();
     private static final AtomicBoolean warned = new AtomicBoolean();
-    private static volatile String oitAddTransmittance;
+
+    private static volatile int capturedEsVersion = UNKNOWN_ES_VERSION;
+    private static volatile String oitAddTransmittance263;
+    private static volatile String oitAddTransmittance264;
     private static volatile Identifier oitAddTransmittanceId;
 
     private ShaderPatches() {
+    }
+
+    /**
+     * Captures the real GL/GLSL context version from the render thread.
+     *
+     * <p>Shader includes are loaded on worker threads without a current GL
+     * context, so querying {@code glGetString} there silently falls back to a
+     * default. Calling this from the OpenGL device constructor gives us the
+     * actual GLES level (3.0 / 3.1 / 3.2) before shader compilation starts.</p>
+     */
+    public static void captureGlInfo() {
+        if (!glInfoCaptured.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            GL.getCapabilities();
+            String version = GL11.glGetString(GL11.GL_VERSION);
+            String renderer = GL11.glGetString(GL11.GL_RENDERER);
+            String shadingLanguage = GL11.glGetString(GL20.GL_SHADING_LANGUAGE_VERSION);
+            capturedEsVersion = parseGlslEsVersion(version, shadingLanguage);
+            if (capturedEsVersion > 0) {
+                CompatibleImGuiMod.LOGGER.info(
+                    "Detected GLSL ES {} on {}", capturedEsVersion, renderer);
+            } else {
+                CompatibleImGuiMod.LOGGER.info(
+                    "Detected desktop GL context ({}), keeping desktop GLSL", shadingLanguage);
+            }
+        } catch (Throwable ignored) {
+            // Leave the version unknown; preferredGlslEsVersion() uses a safe fallback.
+        }
+    }
+
+    private static int parseGlslEsVersion(String glVersion, String shadingLanguage) {
+        boolean isEs = (glVersion != null && glVersion.contains("OpenGL ES"))
+            || (shadingLanguage != null && shadingLanguage.contains("ES"));
+        if (!isEs) {
+            // Zink / GL4ES / a real desktop GL driver: keep Minecraft's GLSL 330.
+            return -1;
+        }
+        if (shadingLanguage == null) {
+            return 300;
+        }
+        Matcher matcher = GLSL_VERSION.matcher(shadingLanguage);
+        if (!matcher.find()) {
+            return 300;
+        }
+        int major = Integer.parseInt(matcher.group(1));
+        int minor = Integer.parseInt(matcher.group(2));
+        if (major > 3) {
+            return 320;
+        }
+        if (major == 3) {
+            if (minor >= 20 || minor == 2) {
+                return 320;
+            }
+            if (minor >= 10 || minor == 1) {
+                return 310;
+            }
+        }
+        return 300;
     }
 
     /**
@@ -46,21 +117,41 @@ public final class ShaderPatches {
         if (!ENABLED || source == null || id == null || !id.equals(oitAddTransmittanceId())) {
             return source;
         }
-        // Do not replace a resource pack's or another mod's custom include.
-        if (!source.contains("attachmentIndex")) {
+
+        boolean modern = source.contains("deviceDepth");
+        boolean legacy = source.contains("attachmentIndex");
+        if (!modern && !legacy) {
+            // Already patched or replaced by a resource pack / another mod.
             return source;
         }
-        String replacement = oitAddTransmittance;
-        if (replacement == null) {
-            replacement = load("/compatibleimgui/shaders/oit_add_transmittance.glsl");
+
+        String replacement;
+        String label;
+        if (modern) {
+            replacement = oitAddTransmittance264;
             if (replacement == null) {
-                return source;
+                replacement = load("/compatibleimgui/shaders/oit_add_transmittance_264.glsl");
+                if (replacement == null) {
+                    return source;
+                }
+                oitAddTransmittance264 = replacement;
             }
-            oitAddTransmittance = replacement;
+            label = "26.4+";
+        } else {
+            replacement = oitAddTransmittance263;
+            if (replacement == null) {
+                replacement = load("/compatibleimgui/shaders/oit_add_transmittance_263.glsl");
+                if (replacement == null) {
+                    return source;
+                }
+                oitAddTransmittance263 = replacement;
+            }
+            label = "26.3";
         }
+
         if (warned.compareAndSet(false, true)) {
             CompatibleImGuiMod.LOGGER.info(
-                "Using Android GLES shader compatibility patch for {}", id);
+                "Using Android GLES shader compatibility patch for {} ({})", id, label);
         }
         return replacement;
     }
@@ -81,29 +172,27 @@ public final class ShaderPatches {
         if (override != null) {
             return override;
         }
-        try {
-            GL.getCapabilities();
-            String version = GL11.glGetString(GL20.GL_SHADING_LANGUAGE_VERSION);
-            if (version != null) {
-                if (!version.contains("ES")) {
-                    // Zink / GL4ES / a real desktop GL driver: keep GLSL 330.
-                    return -1;
-                }
-                if (version.contains("3.20")) {
-                    return 320;
-                }
-                if (version.contains("3.10")) {
-                    return 310;
-                }
-                if (version.contains("3.00") || version.contains("3.0")) {
-                    return 300;
-                }
-            }
-        } catch (Throwable ignored) {
-            // Shader includes are often prepared off the render thread, where
-            // no GL context is current. The Android default below is safe.
+        int captured = capturedEsVersion;
+        if (captured != UNKNOWN_ES_VERSION) {
+            return captured;
         }
-        return 320;
+        // No context information: prefer the conservative ES level over
+        // emitting a #version 320 es shader that ES 3.0/3.1 devices reject.
+        return Platform.isAndroid() ? 300 : -1;
+    }
+
+    /**
+     * The MobileGlues identifier bug only exists on its GLSL->ESSL fallback.
+     * ES 3.2 is passed through directly by MobileGlues, so generated names can
+     * stay untouched there (and Sodium/Iris shader introspection keeps its
+     * original names).
+     */
+    public static boolean shouldSanitizeNames() {
+        if (!ENABLED) {
+            return false;
+        }
+        int version = preferredGlslEsVersion();
+        return version > 0 && version < 320;
     }
 
     /**
@@ -116,11 +205,14 @@ public final class ShaderPatches {
             return null;
         }
         String value = name.toString();
-        if (!ENABLED || value.isEmpty() || value.charAt(0) != '_') {
+        if (!shouldSanitizeNames() || value.indexOf("uniform") < 0) {
             return value;
         }
         // `_uniform_00_00` -> `cis_ubo_00_00`,
         // `_uniform_instance_00_00` -> `cis_ubo_instance_00_00`.
+        // Names that do not contain "uniform" (interface variables, push
+        // constants, ...) are left untouched so Sodium/Iris shader stages
+        // keep their original generated names.
         return "cis" + value.replace("uniform", "ubo");
     }
 

@@ -34,7 +34,8 @@ public final class CompatibleImGuiMixinPlugin implements IMixinConfigPlugin {
 
             // Android GLES shader workarounds. Keep these off desktop clients so
             // a future Minecraft shader refactor cannot break normal startup.
-            if (mixinClassName.endsWith(".MixinGlPipelineRecompiler")
+            if (mixinClassName.endsWith(".MixinGlDevice")
+                || mixinClassName.endsWith(".MixinGlPipelineRecompiler")
                 || mixinClassName.endsWith(".MixinGlProgram")
                 || mixinClassName.endsWith(".MixinShaderManager")) {
                 return shaderCompatEnabled();

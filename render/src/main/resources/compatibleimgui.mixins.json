@@ -14,6 +14,7 @@
     "flashback.MixinFFmpegFrameRecorder",
     "flashback.MixinVideoCodec",
     "flashback.MixinVideoContainer",
+    "minecraft.MixinGlDevice",
     "minecraft.MixinGlPipelineRecompiler",
     "minecraft.MixinGlProgram",
     "minecraft.MixinGuiGraphicsExtractor",

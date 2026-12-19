@@ -73,8 +73,8 @@ public abstract class MixinGlPipelineRecompiler {
     private static void compatibleimgui$sanitizeGeneratedName(
         long compiler, int id, CharSequence name
     ) {
-        if (ShaderPatches.isEnabled()
-            && name != null && !name.isEmpty() && name.charAt(0) == '_'
+        if (ShaderPatches.shouldSanitizeNames()
+            && name != null && name.toString().contains("uniform")
             && compatibleimgui$loggedNames.compareAndSet(false, true)) {
             CompatibleImGuiMod.LOGGER.info(
                 "Using Android-safe shader identifiers (uniform -> ubo)");
